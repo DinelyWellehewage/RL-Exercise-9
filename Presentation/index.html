@@ -123,6 +123,25 @@
     @media print {
       .weighting-bar.reweighted { grid-template-columns: 90% minmax(0, 1fr); transition: none; }
     }
+    .task-two .task2-equation { margin: 6px 0; }
+    .task-two .task2-equation .katex-display { margin: 0.25em 0; }
+    #task2-lagrange, #task2-update { padding-top: 40px; }
+    #task2-lagrange .box { padding-top: 10px; padding-bottom: 10px; margin-bottom: 12px; }
+    #task2-update th, #task2-update td { padding-top: 5px; padding-bottom: 5px; }
+    .sac-bars { display: grid; gap: 8px; margin: 8px 0 4px; font-size: 20px; }
+    .sac-bars div { display: grid; grid-template-columns: 88px minmax(0, 1fr) 64px; gap: 12px; align-items: center; }
+    .sac-bars .track { height: 22px; background: var(--paper); border-radius: 5px; overflow: hidden; }
+    .sac-bars .track span { display: block; height: 100%; background: var(--blue); border-radius: 5px; }
+    .sac-bars .track.chosen span { background: var(--accent); }
+    .sac-bars .track.failed span { background: var(--warm); }
+    .sac-legend { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: center; margin: 0 0 4px; font-size: 17px; font-weight: 700; }
+    .sac-a0 { color: var(--warm); }
+    .sac-a001 { color: var(--ink-soft); }
+    .sac-a005 { color: var(--accent); }
+    .sac-a02 { color: var(--blue); }
+    #sac-learning { width: 100%; height: auto; }
+    .sac-code pre { font-size: 18px; line-height: 1.4; margin: 2px 0 12px; }
+    .sac-code .todo { font-size: 20px; line-height: 1.35; }
   </style>
 </head>
 <!-- Adapted from Claire Vernade's lecture starter: https://github.com/vernadelab/intro-rl/tree/main/_template (CC BY 4.0). -->
@@ -524,6 +543,530 @@
         <p><strong>No.</strong> Two equally small updates can have opposite effects on return. The direction of the update matters.</p>
       </div>
     </section>
+
+    <section class="slide task-two" id="task2-entropy">
+      <h2><span class="kicker">Question 2(a)</span>Evaluate a policy with an entropy bonus</h2>
+      <p class="small">Uniform policy at A and B: $\pi(L\mid s)=\pi(R\mid s)=\tfrac12$. Use $\gamma=1$ and natural logarithms.</p>
+      <div class="cols small">
+        <div class="box definition">
+          <h3 class="box-title">Entropy at either state</h3>
+          <div class="task2-equation">$$\begin{aligned}
+          H(\pi(\cdot\mid s))&=-\sum_a\pi(a\mid s)\log\pi(a\mid s)\\
+          &=-\tfrac12\log\tfrac12-\tfrac12\log\tfrac12\\
+          &=\log2\approx0.693147
+          \end{aligned}$$</div>
+          <p>Both choices remain equally likely. This gives the maximum entropy for two actions.</p>
+        </div>
+        <div class="box definition fragment">
+          <h3 class="box-title">Soft values from lecture slide 10</h3>
+          <div class="task2-equation">$$Q^\pi_\alpha(s,a)=r(s,a)+V^\pi_\alpha(s')$$</div>
+          <div class="task2-equation">$$V^\pi_\alpha(s)=\sum_a\pi(a\mid s)Q^\pi_\alpha(s,a)+\alpha H(\pi(\cdot\mid s))$$</div>
+          <p>$Q$ includes future entropy. $V$ also includes the entropy at the current state.</p>
+        </div>
+      </div>
+      <div class="box theorem small fragment"><p>Evaluate backwards: terminal first, then B, then A. At the terminal state, both value and future entropy are zero.</p></div>
+    </section>
+
+    <section class="slide task-two" id="task2-backwards">
+      <h2><span class="kicker">Question 2(a)</span>Work backwards from B to A</h2>
+      <div class="cols small">
+        <div class="box definition">
+          <h3 class="box-title">At B: both actions terminate</h3>
+          <div class="task2-equation">$$Q^\pi_\alpha(B,L)=2,\qquad Q^\pi_\alpha(B,R)=-1$$</div>
+          <div class="task2-equation">$$\begin{aligned}
+          V^\pi_\alpha(B)
+          &=\tfrac12(2)+\tfrac12(-1)+\alpha\log2\\
+          &=0.5+\alpha\log2
+          \end{aligned}$$</div>
+          <p>Expected environment reward: $0.5$. Current entropy bonus: $\alpha\log2$.</p>
+        </div>
+        <div class="box definition fragment">
+          <h3 class="box-title">At A: Left continues to B</h3>
+          <div class="task2-equation">$$\begin{aligned}
+          Q^\pi_\alpha(A,L)&=0+V^\pi_\alpha(B)\\
+          &=0.5+\alpha\log2\\
+          Q^\pi_\alpha(A,R)&=1
+          \end{aligned}$$</div>
+          <div class="task2-equation">$$\begin{aligned}
+          V^\pi_\alpha(A)
+          &=\tfrac12(0.5+\alpha\log2)+\tfrac12(1)+\alpha\log2\\
+          &=0.75+1.5\alpha\log2
+          \end{aligned}$$</div>
+        </div>
+      </div>
+      <div class="box theorem small fragment"><p>The coefficient $1.5$ counts the expected entropy opportunities: one visit to A plus a $0.5$ probability of visiting B.</p></div>
+    </section>
+
+    <section class="slide task-two" id="task2-values">
+      <h2><span class="kicker">Question 2(a)</span>Evaluate both temperatures</h2>
+      <p class="small">All values below evaluate the original uniform policy. Six decimal places.</p>
+      <table class="small" aria-label="Soft action and state values at two temperatures">
+        <thead><tr><th>Quantity</th><th>Expression</th><th>$\alpha=0.2$</th><th>$\alpha=1$</th></tr></thead>
+        <tbody>
+          <tr><th>$Q^\pi_\alpha(B,L)$</th><td>$2$</td><td>2.000000</td><td>2.000000</td></tr>
+          <tr><th>$Q^\pi_\alpha(B,R)$</th><td>$-1$</td><td>−1.000000</td><td>−1.000000</td></tr>
+          <tr><th>$V^\pi_\alpha(B)$</th><td>$0.5+\alpha\log2$</td><td>0.638629</td><td>1.193147</td></tr>
+          <tr><th>$Q^\pi_\alpha(A,L)$</th><td>$V^\pi_\alpha(B)$</td><td>0.638629</td><td>1.193147</td></tr>
+          <tr><th>$Q^\pi_\alpha(A,R)$</th><td>$1$</td><td>1.000000</td><td>1.000000</td></tr>
+          <tr><th>$V^\pi_\alpha(A)$</th><td>$0.75+1.5\alpha\log2$</td><td>0.957944</td><td>1.789721</td></tr>
+        </tbody>
+      </table>
+      <div class="box theorem small fragment"><p><strong>Why only Left at A changes:</strong> Left reaches B and receives its future entropy bonus. Right terminates immediately.</p></div>
+    </section>
+
+    <section class="slide task-two" id="task2-lagrange">
+      <h2><span class="kicker">Question 2(b)</span>Derive the improved action distribution</h2>
+      <p class="small">Fix one state and its $Q(a)$ values. Choose probabilities $p(a)$ with $\sum_a p(a)=1$.</p>
+      <div class="box definition small">
+        <h3 class="box-title">Expected action value plus entropy</h3>
+        <div class="task2-equation">$$\max_p\left\{\sum_a p(a)Q(a)-\alpha\sum_a p(a)\log p(a)\right\},\qquad \alpha>0$$</div>
+      </div>
+      <div class="box definition small fragment">
+        <h3 class="box-title">1. Add the normalisation constraint</h3>
+        <div class="task2-equation">$$\mathcal L(p,\lambda)=\sum_a p(a)Q(a)-\alpha\sum_a p(a)\log p(a)+\lambda\left(1-\sum_a p(a)\right)$$</div>
+      </div>
+      <div class="box definition small fragment">
+        <h3 class="box-title">2. Differentiate and set to zero</h3>
+        <div class="task2-equation">$$\frac{\partial\mathcal L}{\partial p(a)}=Q(a)-\alpha(\log p(a)+1)-\lambda=0$$</div>
+        <div class="task2-equation">$$\log p(a)=\frac{Q(a)}{\alpha}-1-\frac{\lambda}{\alpha}$$</div>
+      </div>
+    </section>
+
+    <section class="slide task-two" id="task2-softmax">
+      <h2><span class="kicker">Question 2(b)</span>Normalise and verify the maximum</h2>
+      <div class="cols small">
+        <div class="box definition">
+          <h3 class="box-title">3. Exponentiate and normalise</h3>
+          <div class="task2-equation">$$p(a)=e^{Q(a)/\alpha}\underbrace{e^{-1-\lambda/\alpha}}_{\text{same for every action}}$$</div>
+          <div class="task2-equation">$$\sum_a p(a)=1\quad\Longrightarrow\quad e^{-1-\lambda/\alpha}=\frac{1}{\sum_b e^{Q(b)/\alpha}}$$</div>
+          <div class="task2-equation">$$\boxed{p^\star(a)=\frac{e^{Q(a)/\alpha}}{\sum_b e^{Q(b)/\alpha}}}$$</div>
+        </div>
+        <div class="box definition fragment">
+          <h3 class="box-title">4. Check validity and optimality</h3>
+          <p>Exponentials are positive, so $p^\star(a)>0$. The probabilities sum to one by construction.</p>
+          <div class="task2-equation">$$\frac{\partial^2F}{\partial p(a)^2}=-\frac{\alpha}{p(a)}<0$$</div>
+          <p>The Hessian is diagonal and negative definite in the interior. The objective is strictly concave, so this feasible stationary point is the unique global maximum.</p>
+        </div>
+      </div>
+      <div class="box theorem small fragment"><p>Soft policy improvement gives higher-value actions more probability while retaining alternatives.</p></div>
+    </section>
+
+    <section class="slide task-two" id="task2-update">
+      <h2><span class="kicker">Question 2(c)</span>Apply one simultaneous improvement step</h2>
+      <p class="small">Use the original uniform policy's $Q^\pi_\alpha$ at both states. No reevaluation between updates.</p>
+      <div class="box definition small">
+        <h3 class="box-title">Two-action softmax</h3>
+        <div class="task2-equation">$$p^\star(L\mid s)=\frac{1}{1+\exp((Q_R-Q_L)/\alpha)}$$</div>
+      </div>
+      <div class="cols small">
+        <div class="box definition fragment">
+          <h3 class="box-title">At A</h3>
+          <div class="task2-equation">$$Q_L=0.5+\alpha\log2,\quad Q_R=1$$</div>
+          <div class="task2-equation">$$p^\star(L\mid A)=\frac{1}{1+\exp(0.5/\alpha-\log2)}$$</div>
+        </div>
+        <div class="box definition fragment">
+          <h3 class="box-title">At B</h3>
+          <div class="task2-equation">$$Q_L=2,\quad Q_R=-1$$</div>
+          <div class="task2-equation">$$p^\star(L\mid B)=\frac{1}{1+\exp(-3/\alpha)}$$</div>
+        </div>
+      </div>
+      <table class="small" aria-label="Updated action probabilities">
+        <thead><tr><th>Temperature</th><th>Left at A</th><th>Left at B</th></tr></thead>
+        <tbody><tr><th>$\alpha=0.2$</th><td>0.141019</td><td>0.999999694</td></tr><tr><th>$\alpha=1$</th><td>0.548137</td><td>0.952574</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="slide task-two" id="task2-temperature">
+      <h2><span class="kicker">Question 2(c)</span>Temperature controls the probability spread</h2>
+      <p class="small">At B, hold the action values fixed: $Q_L=2$ and $Q_R=-1$.</p>
+      <div class="cols small">
+        <div>
+          <table aria-label="Effect of temperature at state B">
+            <thead><tr><th>Temperature</th><th>$p^\star(L\mid B)$</th></tr></thead>
+            <tbody><tr><th>$\alpha\to0^+$</th><td>1</td></tr><tr><th>$0.2$</th><td>0.999999694</td></tr><tr><th>$1$</th><td>0.952574</td></tr><tr><th>$\alpha\to\infty$</th><td>0.5</td></tr></tbody>
+          </table>
+          <div class="box theorem fragment"><p>Small temperature concentrates on the better action. Large temperature approaches a uniform distribution.</p></div>
+        </div>
+        <div class="box algo">
+          <h3 class="box-title">Explore the temperature at B</h3>
+          <label class="probability-control maze-controls">$\alpha$ <input id="task2-alpha" type="range" min="0.05" max="10" step="0.05" value="1" aria-label="Entropy temperature at B"></label>
+          <p>Temperature: <strong id="task2-alpha-value">1.00</strong></p>
+          <div class="weighting-bar" id="task2-policy-bar" style="grid-template-columns:95.2574% minmax(0,1fr);height:34px" aria-label="Left and Right probabilities at B"><span></span><span></span></div>
+          <p class="weighting-legend"><span>Left <strong id="task2-left">95.26%</strong></span><span>Right <strong id="task2-right">4.74%</strong></span></p>
+          <p>Entropy: <strong id="task2-h">0.190865</strong><br>Maximum: $\log2\approx0.693147$</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide task-two" id="task2-baseline">
+      <h2><span class="kicker">Question 2(c)</span>Entropy changes the objective</h2>
+      <div class="cols small">
+        <div class="box definition">
+          <h3 class="box-title">Entropy bonus</h3>
+          <div class="task2-equation">$$J_\alpha(\pi)=\mathbb E_\pi\left[\sum_t\gamma^t\big(r_t+\alpha H(\pi(\cdot\mid s_t))\big)\right]$$</div>
+          <p>Entropy depends on the policy. Adding it changes the preference over policies and can change the optimum.</p>
+          <p>In this MDP, Left at A gains value from a future choice at B.</p>
+        </div>
+        <div class="box definition fragment">
+          <h3 class="box-title">Action-independent baseline</h3>
+          <div class="task2-equation">$$\begin{aligned}
+          &\mathbb E_{a\sim\pi_\theta}\left[b(s)\nabla_\theta\log\pi_\theta(a\mid s)\right]\\
+          &=b(s)\sum_a\nabla_\theta\pi_\theta(a\mid s)\\
+          &=b(s)\nabla_\theta1=0
+          \end{aligned}$$</div>
+          <p>Subtracting a baseline leaves the expected policy gradient unchanged. A suitable baseline can reduce variance.</p>
+        </div>
+      </div>
+      <div class="box theorem small fragment"><p><strong>Discussion:</strong> Why does increasing $\alpha$ raise Left's probability at A in our calculation, while lowering it at B?</p></div>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3</span>A continuous action</h2>
+      <p class="small">CartPole may now apply any force fraction $a\in[-1,1]$. The force is $10a$. The balance reward and the 500-step cutoff are unchanged, and $\gamma=0.99$.</p>
+
+      <div class="cols small">
+        <div class="box definition">
+          <h3 class="box-title">No list of actions</h3>
+          <p>A continuous actor cannot be a softmax over Left and Right. It samples a Gaussian and squashes the sample with $\tanh$, so the force fraction stays inside $[-1,1]$.</p>
+          <p>$\pi_\theta(a\mid s)$ is a density. Its log can be positive.</p>
+        </div>
+        <div class="box definition">
+          <h3 class="box-title">Twin critics</h3>
+          <p>Two critics each have a slowly updated copy. The backup uses the smaller of the two copies, at a <em>new</em> action $a'\sim\pi_\theta(\cdot\mid s')$.</p>
+          $$y=r+\gamma\!\left[\min_i Q_{\bar\phi_i}(s',a')-\alpha\log\pi_\theta(a'\mid s')\right].$$
+          <p>A real fall sets $y=r$. At the time limit the continuation stays.</p>
+        </div>
+      </div>
+      <aside class="notes">
+        The density remark prepares the later fact that log π can be positive. Point at the new action a′: it is not the action stored in the transition.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(a)</span>Targets for Left and Right</h2>
+      <p class="small">One stored transition has reward $r=1$ and does not end the episode. Use $\gamma=0.9$ and $\alpha=0.2$. Both target critics give the same scores.</p>
+
+      <table aria-label="Next-state policy and target critics">
+        <thead>
+          <tr><th scope="col">$a'$</th><th scope="col">$\pi_\theta(a'\mid s')$</th><th scope="col">$Q_{\bar\phi_1}$</th><th scope="col">$Q_{\bar\phi_2}$</th><th scope="col">minimum</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Left</th><td>0.9</td><td>5</td><td>4</td><td>4</td></tr>
+          <tr><th scope="row">Right</th><td>0.1</td><td>5</td><td>4</td><td>4</td></tr>
+        </tbody>
+      </table>
+
+      <div class="cols small">
+        <div class="box definition fragment">
+          <h3 class="box-title">Sampled action is Left</h3>
+          $$y=1+0.9\,(4-0.2\ln 0.9)\approx\boxed{4.619}$$
+        </div>
+        <div class="box definition fragment">
+          <h3 class="box-title">Sampled action is Right</h3>
+          $$y=1+0.9\,(4-0.2\ln 0.1)\approx\boxed{5.014}$$
+        </div>
+      </div>
+      <aside class="notes">
+        Ask which target should be larger before revealing the two numbers. Right wins because it is rare, not because its Q is higher.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(a)</span>The average target</h2>
+      <p class="small">The critic sees one sampled action. The soft backup is the expectation of that target under $\pi_\theta(\cdot\mid s')$.</p>
+
+      <div class="box definition small">
+        <h3 class="box-title">Expectation over the sampled action</h3>
+        $$\E_{a'}[y]=0.9(4.619)+0.1(5.014)\approx\boxed{4.659}.$$
+      </div>
+
+      <div class="box definition small fragment">
+        <h3 class="box-title">Where the entropy enters</h3>
+        <p>The average of $-\log\pi_\theta(a'\mid s')$ is the entropy of this next-state policy.</p>
+        $$H(\pi)=-(0.9\ln 0.9+0.1\ln 0.1)\approx 0.325.$$
+        <p>Both actions have minimum Q equal to 4, so</p>
+        $$\E\!\left[\min_i Q_{\bar\phi_i}-\alpha\log\pi_\theta\right]=4+\alpha H(\pi)\approx 4.065.$$
+      </div>
+      <aside class="notes">
+        The 4.065 times 0.9, plus the reward 1, recovers 4.659. Entropy is the whole gap above the raw Q.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(a)</span>Same values, more entropy</h2>
+      <p class="small">Keep both critic predictions fixed, and replace the next-state policy by the uniform policy. Each action now has probability $0.5$.</p>
+
+      <div class="cols small">
+        <div class="box definition">
+          <h3 class="box-title">Peaked policy</h3>
+          <p>Entropy $0.325$.</p>
+          $$\E[y]\approx 4.659$$
+        </div>
+        <div class="box definition fragment">
+          <h3 class="box-title">Uniform policy</h3>
+          <p>Both actions give the same target. Entropy rises to $\ln 2\approx 0.693$.</p>
+          $$y=1+0.9\,(4-0.2\ln 0.5)\approx\boxed{4.725}$$
+        </div>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>The predicted Q of each action is unchanged. The expected target rises because the uniform policy has more entropy, and the backup adds $\alpha H(\pi)$.</p>
+      </div>
+      <aside class="notes">
+        If Q is flat, the soft target still prefers the more random policy. That is the entropy bonus, not a change in predicted return.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(b)</span>Fit both critics to one target</h2>
+      <p class="small">For a replay transition $(s,a,r,s')$, draw $a'\sim\pi_\theta(\cdot\mid s')$ and stop the gradient through $y$.</p>
+
+      <div class="box definition">
+        <h3 class="box-title">Target and critic loss</h3>
+        $$\begin{aligned}
+        y&=r+\gamma(1-d)\Big[\min_i Q_{\bar\phi_i}(s',a')-\alpha\log\pi_\theta(a'\mid s')\Big] \\
+        L_Q&=\operatorname{mean}\!\left[(Q_{\phi_1}-y)^2+(Q_{\phi_2}-y)^2\right]
+        \end{aligned}$$
+        <p class="small">$d=1$ only when the pole falls. The action $a$ in $Q_{\phi_i}(s,a)$ is the one stored in the buffer.</p>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>The two critics share one target, and that target is a constant. Taking the smaller target Q limits the use of an overestimate.</p>
+      </div>
+      <aside class="notes">
+        d is the termination flag, not the time-limit flag. At 500 steps the continuation is kept.
+      </aside>
+    </section>
+
+    <section class="slide sac-code">
+      <h2><span class="kicker">Question 3(b)</span>TODO: construct the target</h2>
+      <p class="todo">Use the smaller of the two target Q values (<code>torch.minimum</code>), subtract <code>self.alpha * next_log_probs</code>, and discount. Multiply the continuation by <code>(1 - terminated)</code>, then add the rewards.</p>
+      <pre><code>with torch.no_grad():
+    next_actions, next_log_probs = self.policy.sample(next_states)
+    next_q1, next_q2 = self.targets(next_states, next_actions)
+    next_value = torch.minimum(next_q1, next_q2) - self.alpha * next_log_probs
+    target = rewards + support.GAMMA * (1.0 - terminated) * next_value</code></pre>
+      <div class="box theorem small">
+        <p><code>no_grad</code> keeps $y$ constant. <code>terminated</code> is 1 only when the pole falls, so a time limit still bootstraps.</p>
+      </div>
+      <aside class="notes">
+        This replaces the first NotImplementedError. Point at torch.minimum and at (1 - terminated).
+      </aside>
+    </section>
+
+    <section class="slide sac-code">
+      <h2><span class="kicker">Question 3(b)</span>TODO: the critic loss</h2>
+      <p class="todo"><code>critic_loss</code> is the mean of the sum of the two squared errors against <code>target</code>. Here the actions are the stored replay actions.</p>
+      <pre><code>q1, q2 = self.critics(states, actions)
+critic_loss = ((q1 - target).square() + (q2 - target).square()).mean()
+self.critic_optimizer.zero_grad()
+critic_loss.backward()
+self.critic_optimizer.step()</code></pre>
+      <div class="box theorem small">
+        <p>Both critics are fitted to the same constant target, on the action that was stored beside $s$.</p>
+      </div>
+      <aside class="notes">
+        This replaces the second NotImplementedError. The optimizer lines were already supplied.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(b)</span>The actor loss</h2>
+      <p class="small">Sample a fresh action at a replay state by reparameterization, $a=f_\theta(s,\varepsilon)$, with Gaussian noise $\varepsilon$ independent of $\theta$.</p>
+
+      <div class="box definition">
+        <h3 class="box-title">What the actor minimises</h3>
+        $$L_\pi(\theta)=\E_{s\sim\mathcal{D},\,\varepsilon}\!\left[\alpha\log\pi_\theta(a\mid s)-\min_i Q_{\phi_i}(s,a)\right].$$
+        <p>The training step uses the mean of this expression over the batch.</p>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>The action inside $L_\pi$ is drawn from the current actor. It is a different sample from the action stored beside $s$.</p>
+      </div>
+      <aside class="notes">
+        Minimising α log π − Q raises the smaller critic and charges the actor when the density at the sampled action is large.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(b)</span>Freeze the critic, keep the action</h2>
+
+      <div class="cols small">
+        <div class="box definition">
+          <h3 class="box-title">Critic weights stay fixed</h3>
+          <p>This step should move the policy. The loss subtracts $Q(s,a)$, so if the critic weights were free it could fall by increasing $Q(s,a)$, without a better action.</p>
+        </div>
+        <div class="box definition fragment">
+          <h3 class="box-title">The action stays in the graph</h3>
+          <p>$a=\tanh\!\big(\mu_\theta(s)+\sigma_\theta(s)\,\varepsilon\big)$. The term $-\min_i Q(s,a)$ can move $\mu$ and $\sigma$ when $\partial Q/\partial a$ flows back into $\theta$.</p>
+        </div>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>Exercise 8 weighted $\log\pi$ by a detached advantage. SAC reads the value signal by differentiating $Q$ along the sampled action, so that path stays attached.</p>
+      </div>
+      <aside class="notes">
+        Freezing uses requires_grad_(False) on the critic, not no_grad() around the forward pass. no_grad() would also block ∂Q/∂a.
+      </aside>
+    </section>
+
+    <section class="slide sac-code">
+      <h2><span class="kicker">Question 3(b)</span>TODO: the actor loss</h2>
+      <p class="todo"><code>actor_loss</code> is the batch mean of $\alpha$ times the log density, minus the minimum $Q$. Keep the action and $Q$ connected to the actor. Unlike last week’s advantage, the critic output must not be detached.</p>
+      <pre><code>self.critics.requires_grad_(False)
+fresh_actions, log_probs = self.policy.sample(states)
+q1, q2 = self.critics(states, fresh_actions)
+actor_loss = (self.alpha * log_probs - torch.minimum(q1, q2)).mean()
+self.actor_optimizer.zero_grad()
+actor_loss.backward()
+self.actor_optimizer.step()
+self.critics.requires_grad_(True)</code></pre>
+      <div class="box theorem small">
+        <p><code>requires_grad_(False)</code> stops the critic weights. $Q$ still depends on <code>fresh_actions</code>, so $\partial Q/\partial a$ reaches the actor.</p>
+      </div>
+      <aside class="notes">
+        This replaces the third NotImplementedError. The minimum is not detached, and this pass is not inside no_grad.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(b)</span>Why older transitions still work</h2>
+      <p class="small">The buffer contains transitions from earlier actors, and from a first stretch of uniformly random force.</p>
+
+      <div class="box definition">
+        <h3 class="box-title">What a stored transition is used for</h3>
+        <p>The backup draws a new next action from the actor being trained now.</p>
+        <p>The tuple $(s, a, r, s')$ supplies the reward and the next state. The action inside the soft target is not the stored $a$.</p>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>SAC is off-policy. The target bootstraps with the current policy, so an older behaviour policy can fill the buffer, as long as it visits the states the update needs.</p>
+      </div>
+      <aside class="notes">
+        This is why the replay action and the actor action are different objects. The stored action is used only when fitting Q(s, a).
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(c)</span>One temperature, five seeds</h2>
+      <p class="small">Networks, learning rates, and the training budget stay at the supplied settings. The only change is the entropy temperature $\alpha$.</p>
+
+      <div class="cols small">
+        <div class="box definition">
+          <h3 class="box-title">Held fixed</h3>
+          <p>60&nbsp;000 environment steps.</p>
+          <p>Seeds 0 to 4.</p>
+          <p>20 stochastic evaluation episodes.</p>
+          <p>Return stops at 500, the time limit.</p>
+        </div>
+        <div class="box definition fragment">
+          <h3 class="box-title">Temperatures</h3>
+          <p>$\alpha=0$, no entropy bonus.</p>
+          <p>$\alpha=0.01$, a colder policy.</p>
+          <p>$\alpha=0.05$, the supplied default.</p>
+          <p>$\alpha=0.2$, a hotter policy.</p>
+        </div>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>Evaluation samples actions. A policy can balance with its mean action and still lose return when a noisy sample knocks the pole over.</p>
+      </div>
+      <aside class="notes">
+        We expected a colder policy to look more precise, and a hotter one to explore longer. The return cap means a better controller cannot score above 500.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(c)</span>Who reaches the time limit?</h2>
+      <p class="small">Each number is the mean return of 20 fresh episodes after training.</p>
+
+      <table aria-label="Final evaluation by temperature">
+        <thead>
+          <tr><th scope="col">$\alpha$</th><th scope="col">Five seeds</th><th scope="col">Mean</th><th scope="col">Action std</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">0</th><td>499.6, 500, <span class="orange">309.1</span>, 500, 500</td><td>461.7</td><td>0.001</td></tr>
+          <tr><th scope="row">0.01</th><td>500, 500, 500, 500, <span class="orange">455.9</span></td><td>491.2</td><td>0.091</td></tr>
+          <tr><th scope="row">0.05</th><td>500 on every seed</td><td>500</td><td>0.190</td></tr>
+          <tr><th scope="row">0.2</th><td>500 on every seed</td><td>500</td><td>0.326</td></tr>
+        </tbody>
+      </table>
+
+      <div class="box theorem small fragment">
+        <p>The supplied temperature and $\alpha=0.2$ score 500 on every seed. Each lower temperature has one substantially weaker seed: 309 at $\alpha=0$, and 455.9 at $\alpha=0.01$.</p>
+      </div>
+      <aside class="notes">
+        500 is the maximum. 499.6 is not the weak run. The weak seeds are 309 and 455.9.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(c)</span>Training progress</h2>
+      <p class="small">Each curve is the training return, averaged over 20 episodes. Thin lines are seeds. Thick lines are the mean of the five seeds.</p>
+
+      <figure class="return-plot">
+        <figcaption class="sac-legend">
+          <span class="sac-a0">$\alpha=0$</span>
+          <span class="sac-a001">$\alpha=0.01$</span>
+          <span class="sac-a005">$\alpha=0.05$</span>
+          <span class="sac-a02">$\alpha=0.2$</span>
+        </figcaption>
+        <div class="return-plot-area">
+          <canvas id="sac-learning" width="2200" height="460" role="img" aria-label="Training return over 60,000 steps. Thin lines are seeds and thick lines are means. Only alpha 0.05 ends with every seed at 500."></canvas>
+        </div>
+      </figure>
+
+      <div class="box theorem small">
+        <p>Only $\alpha=0.05$ holds every seed at the cap through the end of training. $\alpha=0.2$ rises earlier, then some seeds fall back. At $\alpha=0$, one seed stays near 270.</p>
+      </div>
+      <aside class="notes">
+        These are training episodes, not the final evaluation. The final evaluation of α=0.2 is still 500 on every seed. The curve shows that its training return is less steady than the default.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(c)</span>Temperature sets the action noise</h2>
+      <p class="small">Every final policy is probed at the same states: cart at rest in the centre, pole at rest, angle from $-10^\circ$ to $10^\circ$. The mean force points with the lean at every temperature.</p>
+
+      <div class="box algo small">
+        <h3 class="box-title">Mean standard deviation of sampled actions</h3>
+        <div class="sac-bars" role="img" aria-label="Mean action standard deviation grows with temperature: 0.001, 0.091, 0.190, 0.326.">
+          <div><span>$\alpha=0$</span><span class="track failed"><span style="width:2%"></span></span><span>0.001</span></div>
+          <div><span>$\alpha=0.01$</span><span class="track"><span style="width:23%"></span></span><span>0.091</span></div>
+          <div><span>$\alpha=0.05$</span><span class="track chosen"><span style="width:48%"></span></span><span>0.190</span></div>
+          <div><span>$\alpha=0.2$</span><span class="track"><span style="width:82%"></span></span><span>0.326</span></div>
+        </div>
+        <p class="tiny">Bar length is the standard deviation relative to $0.40$. Green is the supplied default.</p>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>At $-10^\circ$ and $+10^\circ$ the mean actions are about $-0.99$ and $+1.00$ when $\alpha=0$, and about $-0.85$ and $+0.87$ when $\alpha=0.2$. The hotter policy keeps a wider cloud around a similar direction.</p>
+      </div>
+      <aside class="notes">
+        The shaded band in the saved policy-spread figure is variation of sampled actions, not uncertainty across seeds. The failed seed is the near-deterministic one.
+      </aside>
+    </section>
+
+    <section class="slide">
+      <h2><span class="kicker">Question 3(c)</span>What we would keep</h2>
+
+      <div class="box definition small">
+        <h3 class="box-title">What we expected</h3>
+        <p>A lower temperature would make the final policy sharper. A higher one would keep exploring, and might score less once evaluation samples its actions.</p>
+      </div>
+
+      <div class="box definition small fragment">
+        <h3 class="box-title">What we observed</h3>
+        <p>$\alpha=0.05$ and $\alpha=0.2$ both reach the cap of 500 on all five seeds. Each lower temperature has one substantially weaker seed, at 309 and at 455.9. Action noise grows steadily with $\alpha$, from $0.001$ to $0.326$.</p>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>We keep the supplied $\alpha=0.05$. It solves every seed, and its controller is less noisy than the hotter policy that scores the same return.</p>
+      </div>
+      <aside class="notes">
+        If asked about speed: the hotter policy first held a 20-episode average above 450 between 31k and 43k steps, the default between 37k and 53k. Those ranges overlap, so we do not claim a faster setting.
+      </aside>
+    </section>
   </main>
   <script src="assets/katex/katex.min.js"></script>
   <script src="assets/katex/auto-render.min.js"></script>
@@ -877,6 +1420,92 @@
         marker.style.top = `${100 * y(value) / height}%`;
         marker.dataset.direction = percent < 50 ? 'worse' : percent > 50 ? 'better' : 'unchanged';
       });
+    })();
+
+    (() => {
+      const demo = document.getElementById('task2-temperature');
+      const temperature = document.getElementById('task2-alpha-value');
+      const bar = document.getElementById('task2-policy-bar');
+      const left = document.getElementById('task2-left');
+      const right = document.getElementById('task2-right');
+      const entropy = document.getElementById('task2-h');
+
+      bindPolicyControls(demo, alpha => {
+        const p = 1 / (1 + Math.exp(-3 / alpha));
+        const q = 1 - p;
+        const h = -(p * Math.log(p) + (q > 0 ? q * Math.log(q) : 0));
+        temperature.textContent = alpha.toFixed(2);
+        left.textContent = `${(100 * p).toFixed(2)}%`;
+        right.textContent = `${(100 * q).toFixed(2)}%`;
+        entropy.textContent = h.toFixed(6);
+        bar.style.gridTemplateColumns = `${100 * p}% minmax(0, 1fr)`;
+      }, alpha => alpha.toFixed(2));
+    })();
+  </script>
+  <script src="assets/sac-learning.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById('sac-learning');
+      const data = window.SAC_LEARNING;
+      if (!canvas || !data) return;
+      const ctx = canvas.getContext('2d');
+      const theme = getComputedStyle(document.documentElement);
+      const color = name => theme.getPropertyValue(name).trim();
+      const width = canvas.width / 2;
+      const height = canvas.height / 2;
+      const grid = data.grid;
+      const left = 52;
+      const plotBottom = height - 28;
+      const x = step => left + (width - left - 12) * step / 60000;
+      const y = value => 8 + (plotBottom - 8) * (1 - value / 500);
+      const colors = {'0': '--warm', '0.01': '--ink-soft', '0.05': '--accent', '0.2': '--blue'};
+
+      function stroke(points, token, widthPx, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color(token);
+        ctx.lineWidth = widthPx;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        let drawing = false;
+        for (const [step, value] of points) {
+          if (value == null) { drawing = false; continue; }
+          const px = x(step);
+          const py = y(value);
+          if (!drawing) { ctx.moveTo(px, py); drawing = true; }
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.scale(2, 2);
+      ctx.font = '15px ' + theme.getPropertyValue('--font-text');
+      ctx.fillStyle = color('--ink-soft');
+      ctx.strokeStyle = color('--rule');
+      ctx.textAlign = 'right';
+      for (const tick of [0, 100, 200, 300, 400, 500]) {
+        ctx.beginPath();
+        ctx.moveTo(x(0), y(tick));
+        ctx.lineTo(x(60000), y(tick));
+        ctx.stroke();
+        ctx.fillText(tick, x(0) - 8, y(tick) + 5);
+      }
+      ctx.textAlign = 'center';
+      for (const step of [0, 20000, 40000, 60000]) {
+        ctx.fillText(step === 0 ? '0' : `${step / 1000}k`, x(step), plotBottom + 18);
+      }
+
+      for (const series of data.series) {
+        const token = colors[series.alpha];
+        for (const seed of series.seeds) stroke(grid.map((step, i) => [step, seed[i]]), token, 1.4, 0.35);
+        const mean = grid.map((_, i) => {
+          const values = series.seeds.map(seed => seed[i]);
+          if (values.some(value => value == null)) return null;
+          return values.reduce((sum, value) => sum + value, 0) / values.length;
+        });
+        stroke(grid.map((step, i) => [step, mean[i]]), token, 3, 1);
+      }
     })();
   </script>
 </body>
