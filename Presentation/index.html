@@ -113,6 +113,10 @@
     #policy-direction .return-marker { color: var(--blue); }
     #policy-direction .return-marker[data-direction="worse"] { color: var(--warm); }
     #policy-direction .return-marker[data-direction="better"] { color: var(--accent); }
+    #gradient-clipping .policy-presets { grid-template-columns: repeat(2, 1fr); }
+    #gradient-clipping .fragment:not(.visible) .maze-controls { visibility: hidden; }
+    .sensitivity-values { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sensitivity-values output { display: block; }
     @media (prefers-reduced-motion: reduce) {
       .return-marker, .weighting-bar.reweighted, .kl-demo-bar { transition: none; }
     }
@@ -442,30 +446,39 @@
       <aside class="notes">Select Old policy, Small change, and Large change to compare their divergences. The shaded neighbourhood is illustrative.</aside>
     </section>
 
-    <section class="slide policy-comparison smaller-update gradient-clipping">
-      <h2><span class="kicker">Question 1(c)</span>Why gradient clipping gives no KL bound</h2>
+    <section class="slide policy-comparison smaller-update gradient-clipping" id="gradient-clipping">
+      <h2><span class="kicker">Question 1(c)</span>Why clipping doesn’t enforce a KL limit</h2>
+      <p class="small">For a plain gradient step, clipping at $c$ with learning rate $\eta$ gives $\lVert\theta'-\theta\rVert_2\le\eta c$.</p>
 
-      <div class="cols small">
-        <div class="box definition fragment">
-          <h3 class="box-title">Gradient clipping</h3>
-          <p>Clipping caps the gradient norm at $c$. For a plain gradient step with learning rate $\eta$, this caps the size of the parameter update.</p>
-          $$\lVert g_{\mathrm{clip}}\rVert_2\le c,\qquad
-          \lVert\theta'-\theta\rVert_2\le\eta c.$$
-        </div>
+      <div class="cols c-60-40 fragment">
+        <figure class="return-plot">
+          <div class="return-plot-area">
+            <canvas width="1280" height="488" role="img" aria-label="Probability of Left at A as a function of the policy parameter. The dashed line marks the fixed parameter step. A steeper curve gives a larger change in probability at that step."></canvas>
+          </div>
+          <figcaption>The dashed line marks the same parameter step for every setting.</figcaption>
+        </figure>
 
-        <div class="box definition fragment">
-          <h3 class="box-title">A small step can produce a large policy change</h3>
-          <p>Suppose the probability of Left at A is $p_\theta=1/(1+e^{-1000\theta})$.</p>
-          $$\begin{aligned}
-          \theta=0 &\implies p_\theta=0.50 \\
-          \theta'=\tfrac{\ln 9}{1000}\approx 0.00220 &\implies p_{\theta'}=0.90
-          \end{aligned}$$
-          <p>The KL divergence is $0.51083$, as on slide 8.</p>
+        <div class="box algo policy-probabilities">
+          <h3 class="box-title">Same step, different sensitivity</h3>
+          <p>Fix the step from $\theta=0$ to $\theta'=\ln(9)/1000\approx0.00220$.</p>
+          <p>Left starts at 50%. The policy is $p_\theta=1/(1+e^{-k\theta})$.</p>
+          <div class="policy-presets maze-controls" role="group" aria-label="Policy sensitivity presets">
+            <button type="button" data-p="100" aria-pressed="true">Less sensitive<strong>k = 100</strong></button>
+            <button type="button" data-p="1000" aria-pressed="false">More sensitive<strong>k = 1000</strong></button>
+          </div>
+          <label class="probability-control maze-controls">
+            <span>Sensitivity <i>k</i> · <strong id="clipping-k">100</strong></span>
+            <input id="clipping-sensitivity" type="range" min="100" max="1000" step="50" value="100">
+          </label>
+          <div class="sensitivity-values">
+            <div>New probability of Left <output class="policy-demo-value" id="clipping-left" for="clipping-sensitivity">55.47%</output></div>
+            <div>KL divergence at A <output class="policy-demo-value" id="clipping-kl" for="clipping-sensitivity">0.00602</output></div>
+          </div>
         </div>
       </div>
 
       <div class="box theorem small fragment">
-        <p>How far the policy moves depends on its sensitivity to the parameters. TRPO checks the proposed policy’s KL divergence against the limit.</p>
+        <p>A fixed parameter step can produce very different changes in action probabilities. TRPO checks the proposed policy’s KL divergence against the limit.</p>
       </div>
     </section>
 
@@ -606,12 +619,12 @@
     updateBProbability();
   </script>
   <script>
-    function bindPolicyControls(demo, update) {
+    function bindPolicyControls(demo, update, formatValue = value => `${value}%`) {
       const slider = demo.querySelector('input');
       const presets = [...demo.querySelectorAll('button[data-p]')];
       function selectProbability() {
         const percent = slider.valueAsNumber;
-        slider.setAttribute('aria-valuetext', `${percent}%`);
+        slider.setAttribute('aria-valuetext', formatValue(percent));
         for (const button of presets) button.setAttribute('aria-pressed', Number(button.dataset.p) === percent);
         update(percent);
       }
@@ -711,6 +724,81 @@
 
       drawCurve();
       bindPolicyControls(demo, update);
+    })();
+
+    (() => {
+      const demo = document.getElementById('gradient-clipping');
+      const canvas = demo.querySelector('canvas');
+      const ctx = canvas.getContext('2d');
+      const sensitivity = document.getElementById('clipping-k');
+      const left = document.getElementById('clipping-left');
+      const divergence = document.getElementById('clipping-kl');
+      const theme = getComputedStyle(demo);
+      const color = key => theme.getPropertyValue(key).trim();
+      const step = Math.log(9) / 1000;
+      const x = theta => 78 + 175000 * theta;
+      const y = probability => 188 - 320 * (probability - 0.5);
+      const policy = (theta, k) => 1 / (1 + Math.exp(-k * theta));
+
+      ctx.scale(2, 2);
+      ctx.font = '17px ' + color('--font-text');
+
+      function draw(k, candidate) {
+        ctx.clearRect(0, 0, canvas.width / 2, canvas.height / 2);
+        ctx.fillStyle = color('--ink-soft');
+        ctx.strokeStyle = color('--rule');
+        ctx.lineWidth = 1;
+        ctx.textAlign = 'right';
+        for (const tick of [0.5, 0.6, 0.7, 0.8, 0.9, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(x(0), y(tick));
+          ctx.lineTo(x(0.003), y(tick));
+          ctx.stroke();
+          ctx.fillText(`${Math.round(tick * 100)}%`, x(0) - 8, y(tick) + 6);
+        }
+
+        ctx.strokeStyle = color('--ink-soft');
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(x(step), y(1));
+        ctx.lineTo(x(step), y(0.5));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.textAlign = 'center';
+        ctx.fillText('0', x(0), y(0.5) + 21);
+        ctx.fillText('0.00220', x(step), y(0.5) + 21);
+        ctx.fillText('Parameter θ', (x(0) + x(0.003)) / 2, 234);
+        ctx.save();
+        ctx.translate(17, 108);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText('Probability of Left', 0, 0);
+        ctx.restore();
+
+        ctx.strokeStyle = color('--blue');
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x(0), y(0.5));
+        for (let sample = 1; sample <= 60; sample++) {
+          const theta = sample * 0.003 / 60;
+          ctx.lineTo(x(theta), y(policy(theta, k)));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = color('--blue');
+        ctx.beginPath();
+        ctx.arc(x(step), y(candidate), 6, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+
+      bindPolicyControls(demo, k => {
+        const candidate = policy(step, k);
+        const kl = 0.5 * Math.log(0.25 / (candidate * (1 - candidate)));
+        sensitivity.textContent = k;
+        left.value = `${(candidate * 100).toFixed(2)}%`;
+        divergence.value = kl.toFixed(5);
+        draw(k, candidate);
+      }, String);
     })();
 
     (() => {
