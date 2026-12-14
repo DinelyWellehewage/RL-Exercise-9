@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exercise 9 · Trust Regions, Entropy, and Soft Actor–Critic</title>
+  <link rel="stylesheet" href="assets/katex/katex.min.css">
+  <link rel="stylesheet" href="assets/theme.css">
+  <style>
+    .decision-problem tbody + tbody { background: var(--paper-warm); }
+    .decision-problem tbody th { border-bottom: 1px solid var(--rule); }
+    .decision-problem .assumptions { margin-top: 22px; }
+    .policy-comparison .box { margin-bottom: 10px; }
+    .policy-comparison .box .katex-display { margin: 0.3em 0; }
+    .importance-weighting { padding-top: 40px; }
+    .importance-weighting > h2 { margin-bottom: 10px; }
+    .importance-weighting > p { margin-bottom: 6px; }
+    .importance-weighting .box { padding-top: 10px; padding-bottom: 10px; }
+    .importance-weighting .cols .cols { gap: 16px; }
+    .importance-example { padding-top: 32px; }
+    .importance-example .box { margin-bottom: 4px; padding-top: 8px; padding-bottom: 8px; }
+    .importance-example th, .importance-example td { padding-top: 5px; padding-bottom: 5px; }
+    .importance-example .box.theorem { font-size: 20px; line-height: 1.28; }
+    .smaller-update { padding-top: 40px; }
+    .smaller-update > h2 { margin-bottom: 12px; }
+    .smaller-update .box { padding-top: 10px; padding-bottom: 10px; }
+    .smaller-update .katex-display .katex { font-size: 1em; }
+    .kl-comparison .box p:not(:last-child),
+    .gradient-clipping .box p:not(:last-child) { margin-bottom: 6px; }
+    .weighting-bars { font-size: 16px; }
+    .slide .weighting-bars p { margin: 0 0 3px; }
+    .weighting-bar {
+      display: grid;
+      grid-template-columns: 50% minmax(0, 1fr);
+      margin-bottom: 5px;
+      border-radius: 5px;
+      overflow: hidden;
+      color: var(--paper);
+      font-weight: 700;
+      text-align: center;
+    }
+    .weighting-bar span { overflow: hidden; white-space: nowrap; }
+    .weighting-bar span:first-child { background: var(--accent); }
+    .weighting-bar span:last-child { background: var(--blue); }
+    .weighting-bar.reweighted { transition: grid-template-columns 320ms ease-out; }
+    .fragment.visible .weighting-bar.reweighted,
+    body.overview .weighting-bar.reweighted { grid-template-columns: 90% minmax(0, 1fr); }
+    .weighting-legend { display: flex; gap: 16px; color: var(--ink-soft); }
+    .weighting-legend span:first-child { color: var(--accent); }
+    .weighting-legend span:last-child { color: var(--blue); }
+    .visitation-comparison { padding-top: 40px; }
+    .visitation-comparison > h2 { margin-bottom: 8px; }
+    .visitation-comparison > p { margin-bottom: 6px; }
+    .visitation-comparison .box { margin-bottom: 6px; padding-top: 10px; padding-bottom: 10px; }
+    .visitation-comparison .box.theorem { font-size: 20px; line-height: 1.28; }
+
+    .return-plot { margin: 6px 0; }
+    .return-plot figcaption {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 24px;
+      justify-content: center;
+      margin: 0 0 4px;
+    }
+    .return-plot-area { position: relative; }
+    .return-plot canvas { display: block; width: 100%; }
+    .return-true { color: var(--accent); }
+    .return-surrogate { color: var(--blue); }
+    .return-marker {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border: 2px solid var(--paper);
+      border-radius: 50%;
+      background: currentColor;
+      transform: translate(-50%, -50%);
+      transition: left 160ms ease-out, top 160ms ease-out;
+    }
+    .return-marker.return-surrogate { border-radius: 2px; }
+    .slide .policy-probabilities { font-size: 18px; }
+    .slide .policy-probabilities p { margin-bottom: 4px; }
+    .slide .policy-probabilities p:last-child { margin-bottom: 0; }
+    .probability-control {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 12px;
+      margin: 6px 0;
+    }
+    .probability-control input { width: 100%; margin: 0; accent-color: var(--accent); }
+    .fragment:not(.visible) .probability-control { visibility: hidden; }
+    .kl-demo-bar {
+      grid-template-columns: var(--left-share, 54%) minmax(0, 1fr);
+      height: 22px;
+      transition: grid-template-columns 160ms ease-out;
+    }
+    .policy-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0; }
+    .policy-presets button {
+      padding: 6px 4px;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      background: var(--paper);
+      color: var(--ink);
+      font: inherit;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .policy-presets button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
+    .policy-presets strong { display: block; color: var(--accent); }
+    #kl-demo .return-marker { color: var(--blue); }
+    .policy-demo-value { color: var(--blue); font-size: 28px; font-weight: 700; }
+    #policy-direction td, #policy-direction th { padding-top: 4px; padding-bottom: 4px; }
+    #policy-direction .return-marker { color: var(--blue); }
+    #policy-direction .return-marker[data-direction="worse"] { color: var(--warm); }
+    #policy-direction .return-marker[data-direction="better"] { color: var(--accent); }
+    @media (prefers-reduced-motion: reduce) {
+      .return-marker, .weighting-bar.reweighted, .kl-demo-bar { transition: none; }
+    }
+    @media print {
+      .weighting-bar.reweighted { grid-template-columns: 90% minmax(0, 1fr); transition: none; }
+    }
+  </style>
+</head>
+<!-- Adapted from Claire Vernade's lecture starter: https://github.com/vernadelab/intro-rl/tree/main/_template (CC BY 4.0). -->
+<body data-lecture="RL · Exercise 9" data-author="Group 6">
+  <main class="deck">
+    <section class="slide title-slide">
+      <h1>Trust Regions, Entropy,<br>and Soft Actor–Critic</h1>
+      <div class="subtitle">Introduction to Reinforcement Learning · Exercise 9</div>
+      <div class="author">Group 6</div>
+      <div class="affil">University of Technology Nuremberg</div>
+    </section>
+
+    <section class="slide decision-problem">
+      <h2>Question 1</h2>
+      <h3 id="decision-problem-title">The two-state decision problem</h3>
+      <p>Every episode starts at <strong>A</strong>.</p>
+
+      <table aria-labelledby="decision-problem-title">
+        <thead>
+          <tr>
+            <th scope="col">State</th>
+            <th scope="col">Action</th>
+            <th scope="col">Reward</th>
+            <th scope="col">Next state</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">A</th><td>Left</td><td>0</td><td>B</td></tr>
+          <tr><th scope="row">A</th><td>Right</td><td>1</td><td>Terminal</td></tr>
+        </tbody>
+        <tbody>
+          <tr><th scope="row">B</th><td>Left</td><td>2</td><td>Terminal</td></tr>
+          <tr><th scope="row">B</th><td>Right</td><td>−1</td><td>Terminal</td></tr>
+        </tbody>
+      </table>
+
+      <p class="assumptions small">Discount factor $\gamma = 1$. The terminal state has value zero, no further actions, and no entropy bonus.</p>
+      <aside class="notes">
+        Trace both actions from A using the table.
+      </aside>
+    </section>
+
+    <section class="slide policy-comparison">
+      <h2><span class="kicker">Question 1(a)</span>A promising prediction?</h2>
+      <p class="small">Old return $J(\pi_{\mathrm{old}})=1.35$. Candidate Left probabilities are $0.9$ at A and $0.75$ at B.</p>
+      <p class="small">Does the surrogate correctly predict whether the candidate improves?</p>
+
+      <div class="cols small">
+        <div class="box definition fragment">
+          <h3 class="box-title">True return</h3>
+          <div>
+            $$\begin{aligned}
+            V^{\pi'}(B) &= 0.75(2)+0.25(-1)=1.25 \\
+            J(\pi') &= 0.9(1.25)+0.1(1)=1.225
+            \end{aligned}$$
+          </div>
+        </div>
+        <div class="box definition fragment">
+          <h3 class="box-title">Surrogate estimate</h3>
+          <p>$\Delta_s$ is the candidate’s mean old advantage at state $s$.</p>
+          <div>
+            $$\begin{aligned}
+            \Delta_A &= 0.9(0.35)+0.1(-0.35)=0.28 \\
+            \Delta_B &= 0.75(0.30)+0.25(-2.70)=-0.45 \\
+            L_{\pi_{\mathrm{old}}}(\pi') &= 1.35+0.28+0.5(-0.45)=1.405
+            \end{aligned}$$
+          </div>
+        </div>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p><strong>The surrogate predicts a gain of $0.055$. The actual return falls by $0.125$.</strong></p>
+      </div>
+      <aside class="notes">
+        Ask the class to predict whether the return goes up or down before showing the calculations.
+        After comparing the returns, ask the class to explain the discrepancy.
+      </aside>
+    </section>
+
+    <section class="slide policy-comparison visitation-comparison">
+      <h2><span class="kicker">Question 1(a)</span>How often does the candidate visit B?</h2>
+      <p class="small">Which change in behaviour does the old state weighting underestimate?</p>
+
+      <div class="cols c-60-40 small fragment">
+        <figure class="return-plot">
+          <figcaption>
+            <span class="return-true">True return <strong id="b-true-return">1.225</strong></span>
+            <span class="return-surrogate">Surrogate <strong id="b-estimated-return">1.405</strong></span>
+          </figcaption>
+          <div class="return-plot-area">
+            <canvas id="b-return-plot" width="1280" height="352" role="img" aria-label="True return and surrogate across the candidate Left probability at B. The true return rises faster than the surrogate. They meet at p = 90%."></canvas>
+            <span class="return-marker return-true" id="b-true-marker" aria-hidden="true"></span>
+            <span class="return-marker return-surrogate" id="b-surrogate-marker" aria-hidden="true"></span>
+          </div>
+        </figure>
+
+        <div class="box algo policy-probabilities">
+          <h3 class="box-title">Probability of visiting B</h3>
+          <p>Old $0.5$ · Candidate $\pi'(\text{Left}\mid A)=0.9$</p>
+
+          <h3 class="box-title">Action probabilities at B</h3>
+          <p>Old policy · Left 90% · Right 10%</p>
+          <p>Candidate · <strong id="b-action-split">Left 75% · Right 25%</strong></p>
+          <label class="probability-control maze-controls">
+            <span><i>p</i> (candidate Left)</span>
+            <input id="b-left-probability" type="range" min="0" max="100" value="75" aria-valuetext="75%">
+          </label>
+          <h3 class="box-title">Expected advantage at B</h3>
+          <p>$p(0.30)+(1-p)(-2.70)$ = <strong id="b-advantage">−0.45</strong></p>
+        </div>
+      </div>
+
+      <div class="box definition small fragment">
+        <h3 class="box-title">B’s contribution under each visit rate</h3>
+        <div class="cols c-3">
+          <div>Surrogate<br>$0.5$ × advantage = <strong id="b-surrogate">−0.225</strong></div>
+          <div>Actual candidate<br>$0.9$ × advantage = <strong id="b-actual">−0.405</strong></div>
+          <div>Surrogate − actual<br><strong id="b-gap">0.18</strong></div>
+        </div>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>The candidate policy visits B more frequently (90% instead of 50%) while also choosing the negatively rewarded Right action more frequently (25% instead of 10%). <strong>The old state weighting underestimates the negative impact of this combined behavioural change</strong>, resulting in an overly optimistic estimate of the candidate policy's performance.</p>
+      </div>
+    </section>
+
+    <section class="slide policy-comparison importance-weighting">
+      <h2><span class="kicker">Question 1(b)</span>What does importance weighting correct?</h2>
+      <p class="small">
+        Fix a state $s$. Sum over actions the old policy can choose, which by assumption include every action the candidate can choose.
+      </p>
+
+      <div class="box definition small fragment">
+        <h3 class="box-title">Expand the expectation</h3>
+        $$\begin{aligned}
+        &\phantom{{}=}\mathbb{E}_{a\sim\pi_{\mathrm{old}}(\cdot\mid s)}\!\left[\frac{\pi'(a\mid s)}{\pi_{\mathrm{old}}(a\mid s)}\,A^{\pi_{\mathrm{old}}}(s,a)\right] \\
+        &=\sum_a \pi_{\mathrm{old}}(a\mid s)\,\frac{\pi'(a\mid s)}{\pi_{\mathrm{old}}(a\mid s)}\,A^{\pi_{\mathrm{old}}}(s,a) \\
+        &=\sum_a \pi'(a\mid s)\,A^{\pi_{\mathrm{old}}}(s,a).
+        \end{aligned}$$
+        <p>In each term, the old action probability cancels the denominator of its ratio.</p>
+      </div>
+    </section>
+
+    <section class="slide policy-comparison importance-weighting importance-example">
+      <h2><span class="kicker">Question 1(b)</span>Recovering A’s contribution</h2>
+      <p class="small">Calculate the two importance ratios at A and use them to recover its contribution in part (a).</p>
+
+      <div class="cols c-60-40 small fragment">
+        <div class="box definition">
+          <h3 class="box-title">Importance ratios at state A</h3>
+          <div class="cols">
+            <div>
+              <strong>Left action</strong>
+              $$w(A,L)=\frac{0.9}{0.5}=1.8$$
+              <span class="tiny">Increase its weight</span>
+            </div>
+            <div>
+              <strong>Right action</strong>
+              $$w(A,R)=\frac{0.1}{0.5}=0.2$$
+              <span class="tiny">Decrease its weight</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="box algo weighting-bars">
+          <h3 class="box-title">Action probabilities at A</h3>
+          <p>Original probabilities</p>
+          <div class="weighting-bar" role="img" aria-label="Original action probabilities at A: Left 50%, Right 50%">
+            <span>50%</span><span>50%</span>
+          </div>
+          <p>Reweighted probabilities</p>
+          <div class="weighting-bar reweighted" role="img" aria-label="Reweighted action probabilities at A: Left 90%, Right 10%">
+            <span>90%</span><span>10%</span>
+          </div>
+          <div class="weighting-legend"><span>■ Left</span><span>■ Right</span></div>
+        </div>
+      </div>
+
+      <div class="box definition small fragment">
+        <div class="cols">
+          <div>
+            <h3 class="box-title" id="advantages-at-a">Given advantages at A</h3>
+            <table aria-labelledby="advantages-at-a">
+              <thead>
+                <tr>
+                  <th scope="col">Action</th>
+                  <th scope="col">Old probability</th>
+                  <th scope="col">Importance ratio</th>
+                  <th scope="col">Old advantage</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Left</th><td>0.5</td><td>1.8</td><td>0.35</td></tr>
+                <tr><th scope="row">Right</th><td>0.5</td><td>0.2</td><td>−0.35</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <h3 class="box-title">Importance-weighted expectation</h3>
+            $$\begin{aligned}
+            \Delta_A &= \sum_a \pi_{\mathrm{old}}(a\mid A)\,w(A,a)\,A^{\pi_{\mathrm{old}}}(A,a) \\
+            &= 0.5(1.8)(0.35)+0.5(0.2)(-0.35) \\
+            &= 0.315-0.035=0.28.
+            \end{aligned}$$
+          </div>
+        </div>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>This matches the contribution obtained in part (a). However, importance weighting at a fixed state only corrects differences in action probabilities, not differences in state visitation probabilities. Since the surrogate still assumes that B is visited with probability 0.5 instead of 0.9, the discrepancy remains.</p>
+      </div>
+      <aside class="notes">
+        Before the final reveal, ask whether either ratio changes how often the surrogate counts visits to B.
+      </aside>
+    </section>
+
+    <section class="slide policy-comparison smaller-update">
+      <h2><span class="kicker">Question 1(c)</span>A smaller change</h2>
+      <p class="small">Now consider a candidate with Left probabilities <strong>0.54 at A</strong> and <strong>0.885 at B</strong>. Each probability moves one tenth as far from the old policy as in part (a).</p>
+
+      <div class="cols">
+        <div class="box definition small fragment">
+          <h3 class="box-title">True return</h3>
+          <p>At B, average the rewards for Left and Right.</p>
+          $$\begin{aligned}
+          V^{\pi'}(B)&=0.885(2)+0.115(-1) \\
+          &=1.655
+          \end{aligned}$$
+          <p>From A, Left leads to B and Right ends with reward 1.</p>
+          $$\begin{aligned}
+          J(\pi')&=0.54(0+1.655)+0.46(1) \\
+          &=\boxed{1.3537}
+          \end{aligned}$$
+        </div>
+
+        <div class="box definition small fragment">
+          <h3 class="box-title">Surrogate estimate</h3>
+          <p>Average the old advantages using the candidate’s action probabilities.</p>
+          $$\begin{aligned}
+          \Delta_A&=0.54(0.35)+0.46(-0.35)=0.028 \\
+          \Delta_B&=0.885(0.30)+0.115(-2.70)=-0.045
+          \end{aligned}$$
+          <p>Add both terms to the old return of $1.35$, using the old visit rate of $0.5$ at B.</p>
+          $$\begin{aligned}
+          L_{\pi_{\mathrm{old}}}(\pi')&=1.35+0.028+0.5(-0.045) \\
+          &=\boxed{1.3555}
+          \end{aligned}$$
+        </div>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>Both values exceed the old return of $1.35$. The gap is $1.3555-1.3537=0.0018$, down from $0.18$ in part (a).</p>
+      </div>
+    </section>
+
+    <section class="slide policy-comparison smaller-update kl-comparison">
+      <h2><span class="kicker">Question 1(c)</span>How much did the policy change?</h2>
+
+      <div class="box definition small fragment">
+        <h3 class="box-title">KL divergence at A</h3>
+        $$D_{\mathrm{KL}}\bigl(\pi_{\mathrm{old}}(\cdot\mid s)\Vert\pi'(\cdot\mid s)\bigr)
+        =\sum_a \pi_{\mathrm{old}}(a\mid s)\log\!\left(\frac{\pi_{\mathrm{old}}(a\mid s)}{\pi'(a\mid s)}\right).$$
+        <p>Let $p$ be the candidate’s Left probability at A. The old policy chooses each action with probability $0.5$.</p>
+        $$D_{\mathrm{KL}}\bigl(\pi_{\mathrm{old}}(\cdot\mid A)\Vert\pi'(\cdot\mid A)\bigr)
+        =0.5\ln\!\left(\frac{0.5}{p}\right)+0.5\ln\!\left(\frac{0.5}{1-p}\right).$$
+      </div>
+
+      <div class="cols small fragment">
+        <div class="box definition">
+          <h3 class="box-title">Candidate from part (a)</h3>
+          <p>Left $0.90$ · Right $0.10$</p>
+          $$\begin{aligned}
+          D_{\mathrm{KL}} &= 0.5\ln\!\left(\frac{0.5}{0.90}\right)+0.5\ln\!\left(\frac{0.5}{0.10}\right) \\
+          &\approx \boxed{0.51083}
+          \end{aligned}$$
+        </div>
+        <div class="box definition">
+          <h3 class="box-title">Smaller candidate</h3>
+          <p>Left $0.54$ · Right $0.46$</p>
+          $$\begin{aligned}
+          D_{\mathrm{KL}} &= 0.5\ln\!\left(\frac{0.5}{0.54}\right)+0.5\ln\!\left(\frac{0.5}{0.46}\right) \\
+          &\approx \boxed{0.00321}
+          \end{aligned}$$
+        </div>
+      </div>
+      <aside class="notes">
+        TRPO constrains KL because the surrogate uses the old policy’s state visits. In part (a), visits to B rose from 50% to 90%, making the surrogate too optimistic.
+      </aside>
+    </section>
+
+    <section class="slide" id="kl-demo">
+      <h2><span class="kicker">Question 1(c)</span>Explore KL divergence at A</h2>
+
+      <div class="cols c-60-40">
+        <figure class="return-plot">
+          <div class="return-plot-area">
+            <canvas width="1280" height="660" role="img" aria-label="KL divergence is zero at 50% Left and rises as the candidate policy moves away from 50% in either direction."></canvas>
+            <span class="return-marker" aria-hidden="true"></span>
+          </div>
+          <figcaption>The green band marks an illustrative neighbourhood from 45% to 55%.</figcaption>
+        </figure>
+
+        <div class="box algo policy-probabilities">
+          <h3 class="box-title">Action probabilities at A</h3>
+          <p>Old policy · Left 50% · Right 50%</p>
+          <div class="policy-presets maze-controls" aria-label="Candidate presets" role="group">
+            <button type="button" data-p="50" aria-pressed="false">Old policy<strong>50% Left</strong><span>KL 0.000000</span></button>
+            <button type="button" data-p="54" aria-pressed="true">Small change<strong>54% Left</strong><span>KL 0.003210</span></button>
+            <button type="button" data-p="90" aria-pressed="false">Large change<strong>90% Left</strong><span>KL 0.510826</span></button>
+          </div>
+          <label class="probability-control maze-controls">
+            <span>Candidate Left probability</span>
+            <input id="kl-left-probability" type="range" min="1" max="99" value="54" aria-valuetext="54%">
+          </label>
+          <p><strong id="kl-action-split">Left 54% · Right 46%</strong></p>
+          <div class="weighting-bar kl-demo-bar" aria-hidden="true"><span></span><span></span></div>
+          <p>KL divergence <output class="policy-demo-value" for="kl-left-probability">0.003210</output></p>
+          <p id="kl-explanation">The candidate is close to the old policy, so the KL divergence is small.</p>
+        </div>
+      </div>
+      <aside class="notes">Select Old policy, Small change, and Large change to compare their divergences. The shaded neighbourhood is illustrative.</aside>
+    </section>
+
+    <section class="slide policy-comparison smaller-update gradient-clipping">
+      <h2><span class="kicker">Question 1(c)</span>Why gradient clipping gives no KL bound</h2>
+
+      <div class="cols small">
+        <div class="box definition fragment">
+          <h3 class="box-title">Gradient clipping</h3>
+          <p>Clipping caps the gradient norm at $c$. For a plain gradient step with learning rate $\eta$, this caps the size of the parameter update.</p>
+          $$\lVert g_{\mathrm{clip}}\rVert_2\le c,\qquad
+          \lVert\theta'-\theta\rVert_2\le\eta c.$$
+        </div>
+
+        <div class="box definition fragment">
+          <h3 class="box-title">A small step can produce a large policy change</h3>
+          <p>Suppose the probability of Left at A is $p_\theta=1/(1+e^{-1000\theta})$.</p>
+          $$\begin{aligned}
+          \theta=0 &\implies p_\theta=0.50 \\
+          \theta'=\tfrac{\ln 9}{1000}\approx 0.00220 &\implies p_{\theta'}=0.90
+          \end{aligned}$$
+          <p>The KL divergence is $0.51083$, as on slide 8.</p>
+        </div>
+      </div>
+
+      <div class="box theorem small fragment">
+        <p>How far the policy moves depends on its sensitivity to the parameters. TRPO checks the proposed policy’s KL divergence against the limit.</p>
+      </div>
+    </section>
+
+    <section class="slide policy-comparison smaller-update" id="policy-direction">
+      <h2><span class="kicker">Question 1(c)</span>Does a small policy change alone guarantee improvement?</h2>
+      <p class="small">Keep the old policy at B, where $V(B)=1.7$. With Left probability $p$ at A, $J(\pi')=1.7p+1(1-p)=1+0.7p$.</p>
+
+      <div class="cols c-60-40">
+        <figure class="return-plot">
+          <div class="return-plot-area">
+            <canvas width="1280" height="470" role="img" aria-label="Expected return as a function of the probability of Left at A. Below 50% the return falls relative to the old policy, and above 50% it rises."></canvas>
+            <span class="return-marker" aria-hidden="true"></span>
+          </div>
+        </figure>
+
+        <div class="box algo policy-probabilities">
+          <h3 class="box-title">Change the policy at A</h3>
+          <div class="policy-presets maze-controls" role="group" aria-label="Policy presets">
+            <button type="button" data-p="49" aria-pressed="true">Worse<strong>49% Left</strong></button>
+            <button type="button" data-p="50" aria-pressed="false">Old policy<strong>50% Left</strong></button>
+            <button type="button" data-p="51" aria-pressed="false">Better<strong>51% Left</strong></button>
+          </div>
+          <label class="probability-control maze-controls">
+            <span>Left at A · <strong id="direction-probability">49%</strong></span>
+            <input id="direction-slider" type="range" min="40" max="60" step="1" value="49" aria-valuetext="49%">
+          </label>
+          <p>Expected return <output class="policy-demo-value" id="direction-return" for="direction-slider">1.343</output></p>
+          <p>Change from old policy <output id="direction-delta" for="direction-slider">−0.007</output></p>
+        </div>
+      </div>
+
+      <table aria-label="Comparison of equally small policy changes">
+        <thead>
+          <tr><th scope="col">Left probability at A</th><th scope="col">49% · Worse</th><th scope="col">50% · Old policy</th><th scope="col">51% · Better</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Expected return</th><td>1.343</td><td>1.350</td><td>1.357</td></tr>
+          <tr><th scope="row">Change in return</th><td>−0.007</td><td>0.000</td><td>+0.007</td></tr>
+        </tbody>
+      </table>
+
+      <div class="box theorem small">
+        <p><strong>No.</strong> Two equally small updates can have opposite effects on return. The direction of the update matters.</p>
+      </div>
+    </section>
+  </main>
+  <script src="assets/katex/katex.min.js"></script>
+  <script src="assets/katex/auto-render.min.js"></script>
+  <script src="assets/macros.js"></script>
+  <script src="assets/deck.js"></script>
+  <script>
+    const bLeftProbability = document.getElementById('b-left-probability');
+    const bActionSplit = document.getElementById('b-action-split');
+    const bAdvantage = document.getElementById('b-advantage');
+    const bSurrogate = document.getElementById('b-surrogate');
+    const bActual = document.getElementById('b-actual');
+    const bGap = document.getElementById('b-gap');
+    const formatResult = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
+
+    const returnCanvas = document.getElementById('b-return-plot');
+    const returnPlotWidth = returnCanvas.width / 2;
+    const returnPlotHeight = returnCanvas.height / 2;
+    const returnX = percent => 43 + 5.79 * percent;
+    const returnY = value => 12 + (2 - value) * 40;
+    // At B, p(0.30) + (1 - p)(-2.70) = 3(p - 0.90).
+    const advantageAtB = percent => (percent - 90) * 0.03;
+    // Both returns use J(old) + the candidate's advantage at A, or 1.35 + 0.28.
+    const returnAt = (percent, visitRate) => 1.63 + visitRate * advantageAtB(percent);
+    const returnSeries = [
+      { visitRate: 0.9, color: '--accent', dash: [], marker: 'b-true-marker', value: 'b-true-return' },
+      { visitRate: 0.5, color: '--blue', dash: [8, 5], marker: 'b-surrogate-marker', value: 'b-estimated-return' }
+    ];
+
+    function drawReturnPlot() {
+      const ctx = returnCanvas.getContext('2d');
+      const theme = getComputedStyle(document.documentElement);
+      ctx.scale(2, 2);
+      ctx.font = '15px ' + theme.getPropertyValue('--font-text');
+      ctx.fillStyle = theme.getPropertyValue('--ink-soft').trim();
+      ctx.strokeStyle = theme.getPropertyValue('--rule').trim();
+
+      for (const value of [-1, 0, 1, 2]) {
+        const y = returnY(value);
+        ctx.beginPath();
+        ctx.moveTo(returnX(0), y);
+        ctx.lineTo(returnX(100), y);
+        ctx.stroke();
+        ctx.textAlign = 'right';
+        ctx.fillText(value, returnX(0) - 8, y + 5);
+      }
+
+      ctx.textAlign = 'center';
+      for (const percent of [0, 25, 50, 75, 100]) {
+        ctx.fillText(`${percent}%`, returnX(percent), returnY(-1) + 17);
+      }
+      ctx.fillText('Candidate Left probability at B', returnPlotWidth / 2, returnPlotHeight - 4);
+
+      ctx.lineWidth = 3;
+      for (const series of returnSeries) {
+        ctx.strokeStyle = theme.getPropertyValue(series.color).trim();
+        ctx.setLineDash(series.dash);
+        ctx.beginPath();
+        ctx.moveTo(returnX(0), returnY(returnAt(0, series.visitRate)));
+        ctx.lineTo(returnX(100), returnY(returnAt(100, series.visitRate)));
+        ctx.stroke();
+      }
+    }
+
+    function updateBProbability() {
+      const left = bLeftProbability.valueAsNumber;
+      const right = 100 - left;
+      const advantage = advantageAtB(left);
+      const surrogate = 0.5 * advantage;
+      const actual = 0.9 * advantage;
+
+      bLeftProbability.setAttribute('aria-valuetext', `${left}%`);
+      bActionSplit.textContent = `Left ${left}% · Right ${right}%`;
+      bAdvantage.textContent = formatResult.format(advantage);
+      bSurrogate.textContent = formatResult.format(surrogate);
+      bActual.textContent = formatResult.format(actual);
+      bGap.textContent = formatResult.format(surrogate - actual);
+
+      for (const series of returnSeries) {
+        const value = returnAt(left, series.visitRate);
+        const marker = document.getElementById(series.marker);
+        marker.style.left = `${100 * returnX(left) / returnPlotWidth}%`;
+        marker.style.top = `${100 * returnY(value) / returnPlotHeight}%`;
+        document.getElementById(series.value).textContent = formatResult.format(value);
+      }
+    }
+
+    bLeftProbability.addEventListener('input', updateBProbability);
+    bLeftProbability.addEventListener('touchstart', event => event.stopPropagation(), { passive: true });
+    bLeftProbability.addEventListener('keydown', event => {
+      if (event.key === 'Escape') bLeftProbability.blur();
+    });
+    drawReturnPlot();
+    updateBProbability();
+  </script>
+  <script>
+    function bindPolicyControls(demo, update) {
+      const slider = demo.querySelector('input');
+      const presets = [...demo.querySelectorAll('button[data-p]')];
+      function selectProbability() {
+        const percent = slider.valueAsNumber;
+        slider.setAttribute('aria-valuetext', `${percent}%`);
+        for (const button of presets) button.setAttribute('aria-pressed', Number(button.dataset.p) === percent);
+        update(percent);
+      }
+
+      slider.addEventListener('input', selectProbability);
+      slider.addEventListener('touchstart', event => event.stopPropagation(), { passive: true });
+      slider.addEventListener('keydown', event => {
+        if (event.key === 'Escape') slider.blur();
+      });
+      for (const button of presets) {
+        button.addEventListener('click', () => {
+          slider.value = button.dataset.p;
+          selectProbability();
+        });
+        button.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+        });
+      }
+      selectProbability();
+    }
+
+    (() => {
+      const demo = document.getElementById('kl-demo');
+      const canvas = demo.querySelector('canvas');
+      const marker = demo.querySelector('.return-marker');
+      const bar = demo.querySelector('.kl-demo-bar');
+      const split = document.getElementById('kl-action-split');
+      const result = demo.querySelector('output');
+      const explanation = document.getElementById('kl-explanation');
+      const width = canvas.width / 2;
+      const height = canvas.height / 2;
+      const x = percent => 68 + 5.48 * percent;
+      const y = divergence => 270 - 145 * divergence;
+      const kl = percent => {
+        const p = percent / 100;
+        return 0.5 * Math.log(0.25 / (p * (1 - p)));
+      };
+
+      function drawCurve() {
+        const ctx = canvas.getContext('2d');
+        const theme = getComputedStyle(demo);
+        const color = name => theme.getPropertyValue(name).trim();
+        ctx.scale(2, 2);
+        ctx.font = '17px ' + color('--font-text');
+        ctx.fillStyle = color('--accent-bg');
+        ctx.fillRect(x(45), y(1.7), x(55) - x(45), y(0) - y(1.7));
+
+        ctx.strokeStyle = color('--rule');
+        ctx.fillStyle = color('--ink-soft');
+        ctx.textAlign = 'right';
+        for (const tick of [0, 0.5, 1, 1.5]) {
+          ctx.beginPath();
+          ctx.moveTo(x(0), y(tick));
+          ctx.lineTo(x(100), y(tick));
+          ctx.stroke();
+          ctx.fillText(tick.toFixed(1), x(0) - 8, y(tick) + 6);
+        }
+        ctx.textAlign = 'center';
+        for (const percent of [0, 25, 50, 75, 100]) {
+          ctx.fillText(`${percent}%`, x(percent), y(0) + 23);
+        }
+        ctx.fillText('Candidate Left probability', (x(0) + x(100)) / 2, height - 8);
+        ctx.save();
+        ctx.translate(17, (y(0) + y(1.7)) / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText('KL divergence', 0, 0);
+        ctx.restore();
+
+        ctx.strokeStyle = color('--blue');
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x(1), y(kl(1)));
+        for (let percent = 2; percent <= 99; percent++) ctx.lineTo(x(percent), y(kl(percent)));
+        ctx.stroke();
+
+        for (const [percent, token] of [[54, '--accent'], [90, '--warm']]) {
+          ctx.fillStyle = color(token);
+          ctx.beginPath();
+          ctx.arc(x(percent), y(kl(percent)), 5, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+      }
+
+      function update(percent) {
+        const divergence = kl(percent);
+        bar.style.setProperty('--left-share', `${percent}%`);
+        marker.style.left = `${100 * x(percent) / width}%`;
+        marker.style.top = `${100 * y(divergence) / height}%`;
+        split.textContent = `Left ${percent}% · Right ${100 - percent}%`;
+        result.value = divergence.toFixed(6);
+        explanation.textContent = percent === 50
+          ? 'The policies are identical, so KL divergence is zero.'
+          : Math.abs(percent - 50) <= 5
+            ? 'The candidate is close to the old policy, so the KL divergence is small.'
+            : 'KL grows as the candidate moves farther from the old policy. TRPO constrains this divergence.';
+      }
+
+      drawCurve();
+      bindPolicyControls(demo, update);
+    })();
+
+    (() => {
+      const demo = document.getElementById('policy-direction');
+      const canvas = demo.querySelector('canvas');
+      const marker = demo.querySelector('.return-marker');
+      const probability = document.getElementById('direction-probability');
+      const result = document.getElementById('direction-return');
+      const delta = document.getElementById('direction-delta');
+      const width = canvas.width / 2;
+      const height = canvas.height / 2;
+      const expectedReturn = percent => 1 + 0.007 * percent;
+      const x = percent => 82 + 26 * (percent - 40);
+      const y = value => 178 - 1100 * (value - 1.28);
+      const midpoint = x(50);
+      const baseline = y(expectedReturn(50));
+      const theme = getComputedStyle(demo);
+      const color = name => theme.getPropertyValue(name).trim();
+      const ctx = canvas.getContext('2d');
+      ctx.scale(2, 2);
+      ctx.font = '17px ' + color('--font-text');
+
+      ctx.fillStyle = color('--warm-bg');
+      ctx.fillRect(x(40), y(1.42), midpoint - x(40), y(1.28) - y(1.42));
+      ctx.fillStyle = color('--accent-bg');
+      ctx.fillRect(midpoint, y(1.42), x(60) - midpoint, y(1.28) - y(1.42));
+
+      ctx.fillStyle = color('--ink-soft');
+      ctx.strokeStyle = color('--rule');
+      ctx.textAlign = 'right';
+      for (const value of [1.28, 1.315, 1.35, 1.385, 1.42]) {
+        ctx.beginPath();
+        ctx.moveTo(x(40), y(value));
+        ctx.lineTo(x(60), y(value));
+        ctx.stroke();
+        ctx.fillText(value.toFixed(3), x(40) - 8, y(value) + 6);
+      }
+
+      ctx.strokeStyle = color('--ink-soft');
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(midpoint, y(1.42));
+      ctx.lineTo(midpoint, y(1.28));
+      ctx.moveTo(x(40), baseline);
+      ctx.lineTo(x(60), baseline);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.textAlign = 'center';
+      for (const percent of [40, 45, 50, 55, 60]) ctx.fillText(`${percent}%`, x(percent), y(1.28) + 22);
+      ctx.fillText('Probability of choosing Left at A', midpoint, height - 8);
+      ctx.save();
+      ctx.translate(17, baseline);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('Expected return', 0, 0);
+      ctx.restore();
+
+      for (const [from, to, token, label] of [[40, 50, '--warm', 'Lower return'], [50, 60, '--accent', 'Higher return']]) {
+        ctx.strokeStyle = color(token);
+        ctx.fillStyle = color(token);
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x(from), y(expectedReturn(from)));
+        ctx.lineTo(x(to), y(expectedReturn(to)));
+        ctx.stroke();
+        ctx.fillText(label, (x(from) + x(to)) / 2, 17);
+      }
+
+      bindPolicyControls(demo, percent => {
+        const value = expectedReturn(percent);
+        const change = 0.007 * (percent - 50);
+        probability.textContent = `${percent}%`;
+        result.value = value.toFixed(3);
+        delta.value = `${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change).toFixed(3)}`;
+        marker.style.left = `${100 * x(percent) / width}%`;
+        marker.style.top = `${100 * y(value) / height}%`;
+        marker.dataset.direction = percent < 50 ? 'worse' : percent > 50 ? 'better' : 'unchanged';
+      });
+    })();
+  </script>
+</body>
+</html>
